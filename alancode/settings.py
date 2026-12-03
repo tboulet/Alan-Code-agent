@@ -78,8 +78,8 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     "run_reasoning_closing_call": True,  # Run the call a reply's reasoning ends on when nothing visible follows
     "tool_result_max_chars": "auto",  # Per-result cap (auto: min(10k, 10% of T in chars))
     # Thinking returned by the backend
-    "persist_thinking": False,  # Re-render past turns' thinking as inline <think> text in API history
-    "carry_reasoning_until_call": False,  # Same, but only for replies made since the last tool call
+    "persist_thinking": True,  # Send past turns' thinking back as reasoning_content; the chat template decides what the model sees
+    "carry_reasoning_until_call": False,  # Without persist_thinking: inline <think> text for replies made since the last tool call
     # Server-side thinking. Only the LiteLLM ("auto") path can carry it; the
     # native Anthropic backend has no chat template to disable.
     "disable_thinking": False,  # Send chat_template_kwargs={"enable_thinking": false}

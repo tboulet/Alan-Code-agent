@@ -127,7 +127,7 @@ The limit is the point where the reserved response no longer fits (`alancode/bud
 api_messages = normalize_messages_for_api(messages_for_query)
 api_messages_dicts = messages_to_openai_dicts(
     api_messages,
-    include_thinking=bool(params.settings.get("persist_thinking")),
+    include_thinking=counts_thinking,  # persist_thinking
 )
 
 if params.llm_perspective_callback is not None:

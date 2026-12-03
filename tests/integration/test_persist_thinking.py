@@ -1,4 +1,4 @@
-"""persist_thinking: past turns' reasoning re-rendered inline in API history."""
+"""persist_thinking: past turns' reasoning sent back as reasoning_content."""
 
 import pytest
 
@@ -41,47 +41,43 @@ def _assistant_contents(messages):
     return [m.get("content", "") for m in messages if m.get("role") == "assistant"]
 
 
-@pytest.mark.asyncio
-async def test_thinking_stripped_from_history_by_default(tmp_path):
-    backend = RecordingBackend()
-    agent = AlanCodeAgent(backend=backend, cwd=str(tmp_path))
+def _assistant_reasoning(messages):
+    return [m.get("reasoning_content") for m in messages if m.get("role") == "assistant"]
 
+
+async def _second_request(tmp_path, **agent_kwargs):
+    backend = RecordingBackend()
+    agent = AlanCodeAgent(backend=backend, cwd=str(tmp_path), **agent_kwargs)
     async for _ in agent.query_events_async("first"):
         pass
     async for _ in agent.query_events_async("second"):
         pass
-
-    assert len(backend.calls) == 2
-    history = "\n".join(_assistant_contents(backend.calls[1]))
-    assert "my hidden plan" not in history
-    assert "Working on it." in history
     await agent.close()
+    assert len(backend.calls) == 2
+    return backend.calls[1]
 
 
 @pytest.mark.asyncio
-async def test_persist_thinking_reinjects_inline_think_text(tmp_path):
-    backend = RecordingBackend()
-    agent = AlanCodeAgent(
-        backend=backend, cwd=str(tmp_path), persist_thinking=True,
-    )
+async def test_thinking_is_sent_back_as_reasoning_content_by_default(tmp_path):
+    """The chat template decides which past reasoning the model sees: Qwen3.8
+    and MiMo-V2.6 keep all of it, and saw an empty <think></think> on every
+    past turn while Alan stripped it."""
+    request = await _second_request(tmp_path)
 
-    async for _ in agent.query_events_async("first"):
-        pass
-    async for _ in agent.query_events_async("second"):
-        pass
-
-    assert len(backend.calls) == 2
-    history = "\n".join(_assistant_contents(backend.calls[1]))
-    assert "<think>my hidden plan</think>" in history
-    assert "Working on it." in history
-    await agent.close()
+    assert _assistant_reasoning(request) == ["my hidden plan"]
+    assert _assistant_contents(request) == ["Working on it."]
 
 
 @pytest.mark.asyncio
-async def test_persist_thinking_reaches_compaction_summarizer():
-    """Layer-C compaction must not erase explicitly persisted reasoning."""
-    backend = RecordingBackend()
-    messages = [
+async def test_persist_thinking_off_strips_thinking(tmp_path):
+    request = await _second_request(tmp_path, persist_thinking=False)
+
+    assert "my hidden plan" not in str(request)
+    assert _assistant_contents(request) == ["Working on it."]
+
+
+def _reasoning_and_progress():
+    return [
         AssistantMessage(
             content=[
                 ThinkingBlock(thinking="reasoning that must survive"),
@@ -90,32 +86,26 @@ async def test_persist_thinking_reaches_compaction_summarizer():
         )
     ]
 
-    result = await compaction_auto(
-        messages,
-        backend,
-        settings={"persist_thinking": True},
-    )
+
+@pytest.mark.asyncio
+async def test_persist_thinking_reaches_compaction_summarizer():
+    """Layer-C compaction must not erase persisted reasoning."""
+    backend = RecordingBackend()
+
+    result = await compaction_auto(_reasoning_and_progress(), backend, settings={})
 
     assert result is not None
-    history = "\n".join(_assistant_contents(backend.calls[0]))
-    assert "<think>reasoning that must survive</think>" in history
+    assert _assistant_reasoning(backend.calls[0]) == ["reasoning that must survive"]
 
 
 @pytest.mark.asyncio
-async def test_default_compaction_omits_thinking():
+async def test_compaction_without_persist_thinking_omits_thinking():
     backend = RecordingBackend()
-    messages = [
-        AssistantMessage(
-            content=[
-                ThinkingBlock(thinking="private reasoning"),
-                TextBlock(text="visible progress"),
-            ]
-        )
-    ]
 
-    result = await compaction_auto(messages, backend, settings={})
+    result = await compaction_auto(
+        _reasoning_and_progress(), backend, settings={"persist_thinking": False},
+    )
 
     assert result is not None
-    history = "\n".join(_assistant_contents(backend.calls[0]))
-    assert "private reasoning" not in history
-    assert "visible progress" in history
+    assert "reasoning that must survive" not in str(backend.calls[0])
+    assert _assistant_contents(backend.calls[0]) == ["visible progress"]

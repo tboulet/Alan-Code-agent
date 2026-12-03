@@ -1,5 +1,13 @@
 # Changelog
 
+- **2026-12-03 - Alan Code 1.5.0**
+  - **Past reasoning is sent back by default** (`persist_thinking` now defaults to `true`). Each past assistant message carries its reasoning as `reasoning_content`, and the server's chat template decides which of it the model sees, as in the model's training. Qwen3.8 and MiMo-V2.6, whose templates show all past reasoning, used to see an empty `<think></think>` on every past turn. llama.cpp and vLLM pass the field to the template, and LiteLLM forwards it unchanged. The reasoning counts toward the context, so compaction comes sooner for a model that reasons at length. `persist_thinking: false` restores the old behavior.
+  - Under `persist_thinking`, reasoning used to be written into the message text as `<think>...</think>`; a template that reads `reasoning_content` then showed an empty reasoning block followed by the inline one.
+  - A server that rejects past reasoning with a 400 gets the request again without it, and no past reasoning for the rest of the session. Measured on Albert: `ministral-3-8b-instruct-2512` (vLLM, Mistral tokenizer without think tokens) answers "think tokens are not available for this tokenizer."
+  - `carry_reasoning_until_call` has no effect under `persist_thinking`, so it now only acts with `persist_thinking: false`.
+  - When reasoning is sent back, the empty-reply nudge and the `no_verbalize_warning` reminder no longer tell the model that its reasoning is not preserved.
+  - GUI: the LLM Perspective panel shows the reasoning sent back, and the tool calls of an assistant message (it showed only their empty text).
+
 - **2026-12-03 - Alan Code 1.4.6**
   - When a reply has no visible answer and no tool call, the notice "Model returned reasoning but no visible answer or tool call." is still shown to the user and returned to the caller, but it is no longer part of what the model sees. The model read it as its own words, and on a misbehaving server a model repeated it in later replies. The model now sees its empty reply as it was (with its reasoning when `carry_reasoning_until_call` is on).
 

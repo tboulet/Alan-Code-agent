@@ -55,7 +55,7 @@ Key arguments:
 - **`max_output_tokens`** - starting per-call output budget. `"auto"`/`None` uses the model default capped at one quarter of its context window.
 - **`empty_response_retries`** - corrective retries for wholly empty or reasoning-only replies with no visible answer/tool (`2` by default; `0` disables).
 - **`no_verbalize_warning`** - when a turn calls tools with no visible text, send a `<system-reminder>` asking the model to narrate (`False` by default). Not a retry: the tool calls still run and their results are kept.
-- **`persist_thinking`** - re-inject reasoning already returned by the backend into subsequent requests and compaction summaries (`False` by default). It does not enable provider-side thinking.
+- **`persist_thinking`** - send reasoning already returned by the backend back with subsequent requests and compaction summaries, as each assistant message's `reasoning_content`; the server's chat template decides what the model sees (`True` by default). It does not enable provider-side thinking.
 - **`disable_thinking`** - send `chat_template_kwargs={"enable_thinking": false}` to ask a server-side chat template to stop emitting reasoning (`False` by default). LiteLLM (`backend="auto"`) only; the native Anthropic backend ignores it.
 - **`session_id`** — if set, resume an existing session; otherwise a new session ID is generated.
 - **`ask_callback`** — `async def callback(question: str, options: list[str]) -> str`. Called when a tool needs user approval. Return the chosen option text (or any string to use as a free-text answer).

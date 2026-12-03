@@ -13,7 +13,7 @@ from alancode.backends.base import (
     StreamThinkingDelta,
 )
 from alancode.messages.types import AssistantMessage, ThinkingBlock, UserMessage
-from alancode.query.loop import EMPTY_RESPONSE_NUDGE
+from alancode.query.loop import EMPTY_RESPONSE_NUDGE, EMPTY_RESPONSE_NUDGE_REASONING_SENT
 
 
 class ThinkingOnlyBackend(LLMBackend):
@@ -75,9 +75,13 @@ def _final_assistant(events):
 
 
 @pytest.mark.asyncio
-async def test_nudge_recovers_a_thinking_only_turn(tmp_path):
+@pytest.mark.parametrize("persist, nudge", [
+    (True, EMPTY_RESPONSE_NUDGE_REASONING_SENT),
+    (False, EMPTY_RESPONSE_NUDGE),
+])
+async def test_nudge_recovers_a_thinking_only_turn(tmp_path, persist, nudge):
     backend = ThinkThenAnswerBackend()
-    agent = AlanCodeAgent(backend=backend, cwd=str(tmp_path))
+    agent = AlanCodeAgent(backend=backend, cwd=str(tmp_path), persist_thinking=persist)
 
     events = [event async for event in agent.query_events_async("answer me")]
 
@@ -86,7 +90,7 @@ async def test_nudge_recovers_a_thinking_only_turn(tmp_path):
         e for e in events
         if isinstance(e, UserMessage)
         and isinstance(e.content, str)
-        and EMPTY_RESPONSE_NUDGE in e.content
+        and nudge in e.content
     ]
     assert len(nudges) == 1
     final = _final_assistant(events)
@@ -164,15 +168,23 @@ class RecordingThinkingOnlyBackend(ThinkingOnlyBackend):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("carry", [False, True])
-async def test_the_model_does_not_see_the_empty_reply_notice(tmp_path, carry):
+@pytest.mark.parametrize("settings, reasoning_sent", [
+    ({}, "'reasoning_content': 'Private reasoning without an answer'"),
+    (
+        {"persist_thinking": False, "carry_reasoning_until_call": True},
+        "<think>Private reasoning without an answer</think>",
+    ),
+    ({"persist_thinking": False}, None),
+])
+async def test_the_model_does_not_see_the_empty_reply_notice(tmp_path, settings, reasoning_sent):
     """Shown to the model, the notice read as its own words, and a model
     repeated it in later replies."""
     backend = RecordingThinkingOnlyBackend()
     agent = AlanCodeAgent(
         backend=backend, cwd=str(tmp_path), empty_response_retries=0,
     )
-    assert agent.update_session_setting("carry_reasoning_until_call", carry) is None
+    for name, value in settings.items():
+        assert agent.update_session_setting(name, value) is None
 
     first = [event async for event in agent.query_events_async("answer me")]
     async for _ in agent.query_events_async("try again"):
@@ -181,5 +193,8 @@ async def test_the_model_does_not_see_the_empty_reply_notice(tmp_path, carry):
     assert _final_assistant(first).text == "Model returned reasoning but no visible answer or tool call."
     assert "try again" in backend.requests[1]
     assert "Model returned" not in backend.requests[1]
-    assert ("<think>Private reasoning without an answer</think>" in backend.requests[1]) == carry
+    if reasoning_sent:
+        assert reasoning_sent in backend.requests[1]
+    else:
+        assert "Private reasoning" not in backend.requests[1]
     await agent.close()

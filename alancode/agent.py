@@ -288,10 +288,10 @@ class AlanCodeAgent:
         next request as a ``<system-reminder>``; it is not a retry, so the
         tool results of the silent turn are kept.
     persist_thinking : bool, optional
-        Re-render past turns' thinking as inline ``<think>`` text in the
-        API history (default False), so models whose plan lives in their
-        reasoning can re-see it across turns. Reasoning is otherwise
-        stripped from history.
+        Send past turns' thinking back with each request, as the
+        ``reasoning_content`` of its assistant message (default True). The
+        server's chat template decides which of it the model sees. False
+        strips reasoning from the history.
     disable_thinking : bool, optional
         Ask the server to stop emitting reasoning by sending
         ``chat_template_kwargs={"enable_thinking": false}`` (default False).

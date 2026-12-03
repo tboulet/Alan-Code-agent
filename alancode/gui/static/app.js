@@ -515,22 +515,18 @@ function renderLlmPerspective(messages, systemPrompt) {
         const contentEl = document.createElement("div");
         contentEl.className = "llm-content";
 
+        const parts = [];
+        if (msg.reasoning_content) parts.push(`[reasoning] ${msg.reasoning_content}`);
         if (typeof msg.content === "string") {
-            contentEl.textContent = msg.content;
-        } else if (msg.tool_calls) {
-            // Assistant with tool calls
-            const text = msg.content || "";
-            if (text) contentEl.textContent = text + "\n\n";
-            for (const tc of msg.tool_calls) {
-                const fn = tc.function || {};
-                contentEl.textContent += `[tool_call] ${fn.name}(${fn.arguments || ""})\n`;
-            }
-        } else if (msg.tool_call_id) {
-            // Tool result
-            contentEl.textContent = msg.content || "";
-        } else {
-            contentEl.textContent = JSON.stringify(msg.content);
+            if (msg.content) parts.push(msg.content);
+        } else if (msg.content != null) {
+            parts.push(JSON.stringify(msg.content));
         }
+        for (const tc of msg.tool_calls || []) {
+            const fn = tc.function || {};
+            parts.push(`[tool_call] ${fn.name}(${fn.arguments || ""})`);
+        }
+        contentEl.textContent = parts.join("\n\n");
 
         el.appendChild(contentEl);
         llmMessages.appendChild(el);

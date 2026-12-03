@@ -15,6 +15,7 @@ from alancode.backends.base import (
     StreamToolUseStop,
 )
 from alancode.messages.types import UserMessage
+from alancode.query.loop import NO_VERBALIZE_REMINDER, NO_VERBALIZE_REMINDER_REASONING_SENT
 
 REMINDER_MARK = "called tools without any visible text"
 
@@ -71,18 +72,23 @@ async def test_reminder_absent_by_default(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_reminder_injected_when_enabled(tmp_path):
+@pytest.mark.parametrize("persist, reminder", [
+    (True, NO_VERBALIZE_REMINDER_REASONING_SENT),
+    (False, NO_VERBALIZE_REMINDER),
+])
+async def test_reminder_injected_when_enabled(tmp_path, persist, reminder):
     backend = SilentToolThenAnswerBackend()
     agent = AlanCodeAgent(
         backend=backend,
         cwd=str(tmp_path),
         permission_mode="yolo",
         no_verbalize_warning=True,
+        persist_thinking=persist,
     )
 
     events = [e async for e in agent.query_events_async("run it")]
 
-    assert len(_reminders(events)) == 1
+    assert [e.content for e in _reminders(events)] == [reminder]
     # Not a retry: the silent turn's tool call still ran, so the model was
     # called again only to continue after the results.
     assert backend.calls == 2

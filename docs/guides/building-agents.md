@@ -98,7 +98,7 @@ agent = AlanCodeAgent(
     max_iterations_per_turn=15,
     max_output_tokens=16_000,
     empty_response_retries=2,
-    persist_thinking=False,
+    persist_thinking=True,
     memory="off",
     cwd="/path/to/project",
     session_id=None,     # None = new session

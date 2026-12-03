@@ -281,11 +281,11 @@ Features of modern CLI coding agents that Alan Code does **not** ship with yet. 
 
 # What's new
 
+- **2026-12-03 - Alan Code 1.5.0** - Reasoning models now see their earlier reasoning, as they were trained to: Alan sends it back with each request and the model's chat template decides what to show. Turn it off with the `persist_thinking` setting.
 - **2026-10-29 - Alan Code 1.4.0** - Easier first run: the default model is now `claude-haiku-5-5`, the cheapest current Claude, a missing API key is reported in one clear line at startup, and new OpenRouter models work out of the box (Alan reads their context window and prices from OpenRouter's catalogue). The quickstart and examples were checked end to end.
 - **2026-10-16 - Alan Code 1.3.30** - New `inserted_example_bash_use` setting (off by default): a new session starts with one real example of a shell command run by the agent, written in the model's tool-call format. Helps weaker models get the format right from their first reply.
 - **2026-10-12 - Alan Code 1.3.24 to 1.3.28** - Better behaviour with reasoning models. When a model writes its shell command at the end of its reasoning instead of in its reply, Alan now runs it. A new `carry_reasoning_until_call` setting keeps a model's reasoning visible to it until its next tool call, so it does not redo its analysis after a reply that ended without acting.
 - **2026-10-07 - Alan Code 1.3.19** - Vision: models that can see can now look at image files through the new `ViewImage` tool. Turn it on with `--vision` or the `vision` setting.
-- **2026-09-02 - Alan Code 1.3.14** - Alan the jellyfish joins the CLI banner, the GUI top bar, and this README. The welcome banner now shows the version, working directory, context window, memory mode and backend.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history.
 

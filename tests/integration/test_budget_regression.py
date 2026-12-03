@@ -327,7 +327,7 @@ class TestStoredReasoningIsNotPayload:
 
     @pytest.mark.asyncio
     async def test_reasoning_that_is_not_resent_does_not_trigger_compaction(self, tmp_path):
-        assert await self._summaries(tmp_path) == 0
+        assert await self._summaries(tmp_path, persist_thinking=False) == 0
 
     @pytest.mark.asyncio
     async def test_reasoning_that_is_resent_still_counts(self, tmp_path):

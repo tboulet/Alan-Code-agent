@@ -19,16 +19,17 @@ from tests.integration.test_bash_block_format import RecordingBashTool
 from tests.integration.test_stop_at_first_call import BLOCK, RunawayBackend, _run
 
 CALL = "```bash\necho real\n```"
-CARRY = {"carry_reasoning_until_call": True}
+CARRY = {"persist_thinking": False, "carry_reasoning_until_call": True}
 
 
 class ScriptedBackend(LLMBackend):
     """Plays (thinking, text, stop_reason) turns and records, per request,
-    the text of every assistant message it was sent."""
+    the text and the reasoning of every assistant message it was sent."""
 
     def __init__(self, turns):
         self.turns = turns
         self.seen = []
+        self.reasoning = []
 
     def get_model_info(self, model=None):
         return ModelInfo(context_window=200_000, max_output_tokens=8_192)
@@ -36,6 +37,10 @@ class ScriptedBackend(LLMBackend):
     async def stream(self, messages, system, tools, **kwargs):
         self.seen.append("\n".join(
             str(m.get("content") or "")
+            for m in messages if m["role"] == "assistant"
+        ))
+        self.reasoning.append("\n".join(
+            m.get("reasoning_content") or ""
             for m in messages if m["role"] == "assistant"
         ))
         thinking, text, stop_reason = self.turns[len(self.seen) - 1]
@@ -54,7 +59,8 @@ def _agent(tmp_path, backend, **kwargs):
         permission_mode="yolo", custom_system_prompt="t",
         tools=[RecordingBashTool()], tool_call_format="bash_block", **kwargs,
     )
-    assert agent.update_session_setting("carry_reasoning_until_call", True) is None
+    for name, value in CARRY.items():
+        assert agent.update_session_setting(name, value) is None
     return agent
 
 
@@ -119,8 +125,9 @@ async def test_it_is_off_by_default(tmp_path):
 @pytest.mark.asyncio
 async def test_persist_thinking_is_not_doubled(tmp_path):
     backend = _capped_then_call()
-    await _run(tmp_path, backend, persist_thinking=True, **CARRY)
-    assert backend.seen[1].count("row 4") == 1
+    await _run(tmp_path, backend, carry_reasoning_until_call=True)
+    assert "row 4" not in backend.seen[1]
+    assert backend.reasoning[1].count("row 4") == 1
 
 
 @pytest.mark.asyncio

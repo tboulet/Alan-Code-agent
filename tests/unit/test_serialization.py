@@ -318,10 +318,19 @@ class TestOpenAIFormat:
         result = messages_to_openai_dicts([msg])
         assert result[0]["content"] == "visible answer"
 
-    def test_include_thinking_renders_inline_think_text(self):
+    def test_include_thinking_sends_reasoning_content(self):
         msg = AssistantMessage(content=[
             ThinkingBlock(thinking="hidden plan"),
             TextBlock(text="visible answer"),
+            ThinkingBlock(thinking="second thought"),
+            ToolUseBlock(id="t1", name="Bash", input={"command": "ls"}),
         ])
         result = messages_to_openai_dicts([msg], include_thinking=True)
-        assert result[0]["content"] == "<think>hidden plan</think>\nvisible answer"
+        assert result[0]["content"] == "visible answer"
+        assert result[0]["reasoning_content"] == "hidden plan\nsecond thought"
+        assert result[0]["tool_calls"][0]["function"]["name"] == "Bash"
+
+    def test_empty_thinking_sends_no_reasoning_content(self):
+        msg = AssistantMessage(content=[ThinkingBlock(thinking=""), TextBlock(text="hi")])
+        result = messages_to_openai_dicts([msg], include_thinking=True)
+        assert "reasoning_content" not in result[0]

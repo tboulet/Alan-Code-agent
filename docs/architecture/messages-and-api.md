@@ -94,7 +94,7 @@ Without this pass, the API 400's with "tool_use_id does not match any tool_use b
 ]
 ```
 
-Assistant text is a string and structured calls live in `tool_calls`; each tool result becomes its own `role="tool"` message. The current universal serializer stringifies `ImageBlock` objects instead of producing native OpenAI image input. Stored reasoning is omitted by default or rendered inline as `<think>...</think>` text when `persist_thinking=True`.
+Assistant text is a string and structured calls live in `tool_calls`; each tool result becomes its own `role="tool"` message. The current universal serializer stringifies `ImageBlock` objects instead of producing native OpenAI image input. Stored reasoning is sent as the assistant message's `reasoning_content` under `persist_thinking` (the default), for the server's chat template to render or drop, and omitted otherwise.
 
 ## Step 5 — Backend envelope
 

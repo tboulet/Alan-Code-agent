@@ -200,6 +200,7 @@ class LiteLLMBackend(LLMBackend):
         self._extra_kwargs.update(kwargs)
         self._cw_probe_attempted = False
         self._no_thinking_rejected = False
+        self._reasoning_rejected = False
         self._cw_fallback_warned: set[str] = set()
 
     def no_thinking_kwargs(self) -> dict[str, Any]:
@@ -517,6 +518,8 @@ class LiteLLMBackend(LLMBackend):
                 litellm_messages.append({"role": "system", "content": blocks})
 
         # Messages arrive in OpenAI format from the query loop — pass through.
+        if self._reasoning_rejected:
+            messages = _without_reasoning(messages)
         litellm_messages.extend(messages)
 
         # Prompt caching: mark last assistant message so the conversation
@@ -800,6 +803,29 @@ class LiteLLMBackend(LLMBackend):
             elif status_code is not None and 500 <= status_code <= 599:
                 error_type = "server_error"
 
+            # Some servers refuse past reasoning (vLLM with a Mistral
+            # tokenizer that has no think tokens): drop it for good.
+            if (
+                error_type == "api_error"
+                and status_code == 400
+                and not self._reasoning_rejected
+                and any(m.get("reasoning_content") for m in messages)
+            ):
+                logger.warning(
+                    "Server rejected past reasoning, sending it no more: %s",
+                    error_str,
+                )
+                self._reasoning_rejected = True
+                async for event in self.stream(
+                    messages, system, tools, model=model,
+                    max_tokens=max_tokens, thinking=thinking,
+                    stop_sequences=stop_sequences,
+                    disable_stream=disable_stream,
+                    system_static_boundary=static_boundary, **kwargs,
+                ):
+                    yield event
+                return
+
             logger.error(
                 "LiteLLM error (identified as %s, status=%s): %s",
                 error_type,
@@ -818,6 +844,14 @@ class LiteLLMBackend(LLMBackend):
             if aclose is not None:
                 with contextlib.suppress(Exception):
                     await aclose()
+
+
+def _without_reasoning(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {k: v for k, v in m.items() if k != "reasoning_content"}
+        if "reasoning_content" in m else m
+        for m in messages
+    ]
 
 
 def _map_finish_reason(reason: str | None) -> str:

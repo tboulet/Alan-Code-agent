@@ -124,6 +124,28 @@ EMPTY_RESPONSE_NUDGE_REASONING_KEPT = (
     "with the answer or tool call."
 )
 
+# Under persist_thinking the chat template decides whether the model sees its
+# reasoning, so neither wording above holds.
+EMPTY_RESPONSE_NUDGE_REASONING_SENT = (
+    "Your previous response contained no visible answer or tool call. "
+    "Reply now with the answer or tool call."
+)
+
+NO_VERBALIZE_REMINDER = (
+    "<system-reminder>\n"
+    "Your last response called tools without any visible text. "
+    "Reasoning is not preserved between turns, so state briefly "
+    "what you are doing and why alongside your tool calls.\n"
+    "</system-reminder>"
+)
+
+NO_VERBALIZE_REMINDER_REASONING_SENT = (
+    "<system-reminder>\n"
+    "Your last response called tools without any visible text. "
+    "State briefly what you are doing and why alongside your tool calls.\n"
+    "</system-reminder>"
+)
+
 
 def _carry_pending_reasoning(
     messages: list[Message], max_chars: int,
@@ -372,7 +394,9 @@ async def query_loop(params: QueryParams) -> AsyncGenerator[QueryYield, None]:
 
     iteration = 0
     # Stored reasoning is in the payload only under persist_thinking.
-    counts_thinking = bool(params.settings.get("persist_thinking"))
+    counts_thinking = bool(params.settings.get(
+        "persist_thinking", SETTINGS_DEFAULTS["persist_thinking"],
+    ))
     carries_reasoning = not counts_thinking and bool(
         params.settings.get("carry_reasoning_until_call")
     )
@@ -612,7 +636,7 @@ async def query_loop(params: QueryParams) -> AsyncGenerator[QueryYield, None]:
         api_messages = normalize_messages_for_api(messages_for_query)
         api_messages_dicts = messages_to_openai_dicts(
             api_messages,
-            include_thinking=bool(params.settings.get("persist_thinking")),
+            include_thinking=counts_thinking,
             text_dialect=bool(params.settings.get("tool_call_format")),
         )
 
@@ -1123,12 +1147,13 @@ async def query_loop(params: QueryParams) -> AsyncGenerator[QueryYield, None]:
             if stop_reason != "max_tokens" and empty_retry_count < empty_retry_limit:
                 state._empty_response_retries = empty_retry_count + 1  # type: ignore[attr-defined]
                 yield assistant_msg
-                nudge_msg = create_user_message(
-                    EMPTY_RESPONSE_NUDGE_REASONING_KEPT
-                    if carries_reasoning and has_thinking
-                    else EMPTY_RESPONSE_NUDGE,
-                    hide_in_ui=False,
-                )
+                if counts_thinking:
+                    nudge_text = EMPTY_RESPONSE_NUDGE_REASONING_SENT
+                elif carries_reasoning and has_thinking:
+                    nudge_text = EMPTY_RESPONSE_NUDGE_REASONING_KEPT
+                else:
+                    nudge_text = EMPTY_RESPONSE_NUDGE
+                nudge_msg = create_user_message(nudge_text, hide_in_ui=False)
                 yield nudge_msg
                 state.messages = list(messages_for_query) + [assistant_msg, nudge_msg]
                 state.transition = "empty_response_retry"
@@ -1247,20 +1272,17 @@ async def query_loop(params: QueryParams) -> AsyncGenerator[QueryYield, None]:
             state.turns_since_memory_update = 0
 
         # -- Phase 8.6: No-verbalization reminder ------------------------
-        # Acting with no visible text leaves nothing in the conversation once
-        # reasoning is stripped. Unlike the empty-response nudge this is not a
-        # retry: the tool calls were valid and their results are kept.
+        # Unlike the empty-response nudge this is not a retry: the tool calls
+        # were valid and their results are kept.
         if (
             params.settings.get("no_verbalize_warning")
             and tool_use_blocks
             and not has_visible_text
         ):
             no_verbalize_reminder = create_user_message(
-                "<system-reminder>\n"
-                "Your last response called tools without any visible text. "
-                "Reasoning is not preserved between turns, so state briefly "
-                "what you are doing and why alongside your tool calls.\n"
-                "</system-reminder>",
+                NO_VERBALIZE_REMINDER_REASONING_SENT
+                if counts_thinking
+                else NO_VERBALIZE_REMINDER,
                 hide_in_ui=True,
             )
             tool_results.append(no_verbalize_reminder)

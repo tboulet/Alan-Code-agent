@@ -257,3 +257,54 @@ async def test_anthropic_models_keep_their_cache_markers(monkeypatch):
 
     messages, _ = _payload(fake)
     assert messages[0]["content"][-1]["cache_control"] == {"type": "ephemeral"}
+
+
+class BadRequestError(Exception):
+    status_code = 400
+
+
+class RejectsReasoningLiteLLM(FakeLiteLLM):
+    async def acompletion(self, **kwargs):
+        if any("reasoning_content" in m for m in kwargs["messages"]):
+            self.calls.append(kwargs)
+            raise BadRequestError("think tokens are not available for this tokenizer.")
+        return await super().acompletion(**kwargs)
+
+
+REASONING_HISTORY = [
+    {"role": "user", "content": "hi"},
+    {"role": "assistant", "content": "yes", "reasoning_content": "a greeting"},
+    {"role": "user", "content": "again"},
+]
+
+
+@pytest.mark.asyncio
+async def test_past_reasoning_is_dropped_when_the_server_rejects_it(monkeypatch):
+    """Measured on Albert: ministral-3-8b-instruct-2512 (vLLM, Mistral
+    tokenizer) answers 400 to an assistant message carrying reasoning."""
+    fake = RejectsReasoningLiteLLM([_chunk(content="ok", finish_reason="stop")])
+    monkeypatch.setattr("alancode.backends.litellm_backend._load_litellm", lambda: fake)
+    backend = LiteLLMBackend(model="openai/ministral", api_base="http://localhost:9876/v1")
+
+    first = [e async for e in backend.stream(list(REASONING_HISTORY), [], [])]
+    second = [e async for e in backend.stream(list(REASONING_HISTORY), [], [])]
+
+    assert not any(isinstance(e, StreamError) for e in first + second)
+    sent = [[m for m in call["messages"] if m["role"] == "assistant"] for call in fake.calls]
+    assert sent == [
+        [REASONING_HISTORY[1]],
+        [{"role": "assistant", "content": "yes"}],
+        [{"role": "assistant", "content": "yes"}],
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_bad_request_without_reasoning_is_not_retried(monkeypatch):
+    fake = FakeLiteLLM(error=BadRequestError("invalid tool schema"))
+    monkeypatch.setattr("alancode.backends.litellm_backend._load_litellm", lambda: fake)
+    backend = LiteLLMBackend(model="openai/local", api_base="http://localhost:9876/v1")
+
+    events = [e async for e in backend.stream([{"role": "user", "content": "hi"}], [], [])]
+
+    assert [e.status_code for e in events if isinstance(e, StreamError)] == [400]
+    assert len(fake.calls) == 1

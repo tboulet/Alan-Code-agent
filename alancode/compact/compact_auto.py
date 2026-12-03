@@ -43,6 +43,7 @@ from alancode.compact.prompt import (
 from alancode.budget import DEFAULT_SUMMARY_MAX_TOKENS, MIN_SUMMARY_OUTPUT_TOKENS
 from alancode.budget import clamp_output_budget
 from alancode.compact.compact_truncate import compaction_truncate_tool_results
+from alancode.settings import SETTINGS_DEFAULTS
 from alancode.api.errors import is_prompt_too_long
 from alancode.tools.registry import tools_to_schemas
 from alancode.tools.text_tool_parser import get_format
@@ -142,7 +143,9 @@ async def compaction_auto(
         if current_tokens is not None
         else estimate_message_tokens(
             relevant_messages,
-            include_thinking=bool((settings or {}).get("persist_thinking")),
+            include_thinking=bool((settings or {}).get(
+                "persist_thinking", SETTINGS_DEFAULTS["persist_thinking"],
+            )),
         )
     )
     logger.info(
@@ -183,7 +186,9 @@ async def compaction_auto(
     # 4. Normalize messages for API.  When persist_thinking is enabled, the
     # summarizer must see the same reasoning-bearing history as the main loop;
     # otherwise compaction silently breaks the promised cross-turn continuity.
-    include_thinking = bool(s.get("persist_thinking"))
+    include_thinking = bool(s.get(
+        "persist_thinking", SETTINGS_DEFAULTS["persist_thinking"],
+    ))
     api_messages = normalize_messages_for_api(truncated_messages)
     api_messages_dicts = messages_to_openai_dicts(
         api_messages, include_thinking=include_thinking,

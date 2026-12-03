@@ -109,9 +109,9 @@ def messages_to_openai_dicts(
     - Assistant: ``{"role": "assistant", "content": "text", "tool_calls": [...]}``
     - Tool result: ``{"role": "tool", "tool_call_id": "...", "content": "..."}``
 
-    ``include_thinking`` renders each ThinkingBlock back into the assistant
-    content as inline ``<think>...</think>`` text (the ``persist_thinking``
-    setting), so models whose state lives in their reasoning can re-see it.
+    ``include_thinking`` sends each assistant message's ThinkingBlocks back
+    as its ``reasoning_content`` (the ``persist_thinking`` setting). The
+    server's chat template decides which past reasoning the model sees.
 
     ``text_dialect`` replays a tool call as the markup the model wrote and its
     result as an ordinary user message. A structured ``tool_calls`` entry is
@@ -150,6 +150,7 @@ def _assistant_to_openai(
     Splits content into text (``content``) and tool calls (``tool_calls``).
     """
     text_parts: list[str] = []
+    reasoning_parts: list[str] = []
     tool_calls: list[dict[str, Any]] = []
 
     for block in msg.content:
@@ -168,7 +169,7 @@ def _assistant_to_openai(
                 },
             })
         elif isinstance(block, ThinkingBlock) and include_thinking and block.thinking:
-            text_parts.append(f"<think>{block.thinking}</think>")
+            reasoning_parts.append(block.thinking)
         # ThinkingBlock (when not persisted), RedactedThinkingBlock - not
         # included in OpenAI format
 
@@ -179,6 +180,8 @@ def _assistant_to_openai(
         # An empty string is accepted by both and preserves the same meaning.
         "content": "\n".join(text_parts) if text_parts else "",
     }
+    if reasoning_parts:
+        d["reasoning_content"] = "\n".join(reasoning_parts)
     if tool_calls:
         d["tool_calls"] = tool_calls
 
