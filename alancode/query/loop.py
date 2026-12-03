@@ -42,7 +42,7 @@ from alancode.messages.factory import (
     create_user_interruption_message,
     create_user_message,
 )
-from alancode.messages.normalization import normalize_messages_for_api
+from alancode.messages.normalization import EMPTY_RESPONSE_ERROR, normalize_messages_for_api
 from alancode.messages.serialization import messages_to_openai_dicts
 from alancode.backends.base import (
     LLMBackend,
@@ -1142,8 +1142,9 @@ async def query_loop(params: QueryParams) -> AsyncGenerator[QueryYield, None]:
             )
             # Distinct signal, deliberately NOT is_api_error_message: the
             # backend answered fine; the model just never acted. api_error
-            # carries the machine-readable marker for callers to route on.
-            assistant_msg.api_error = "empty_response"
+            # carries the machine-readable marker for callers to route on,
+            # and keeps the notice out of the model's view (normalization).
+            assistant_msg.api_error = EMPTY_RESPONSE_ERROR
 
         # A cut reply's tool calls never run (Phase 7). A count stands in for
         # them, so a degenerate burst (hundreds of calls) does not ride along

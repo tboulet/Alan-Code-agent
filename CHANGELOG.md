@@ -1,5 +1,8 @@
 # Changelog
 
+- **2026-12-03 - Alan Code 1.4.6**
+  - When a reply has no visible answer and no tool call, the notice "Model returned reasoning but no visible answer or tool call." is still shown to the user and returned to the caller, but it is no longer part of what the model sees. The model read it as its own words, and on a misbehaving server a model repeated it in later replies. The model now sees its empty reply as it was (with its reasoning when `carry_reasoning_until_call` is on).
+
 - **2026-11-07 - Alan Code 1.4.5**
   - With `carry_reasoning_until_call`, a reply cut off by the output token limit now carries its whole reasoning to the next call, instead of its last 10,000 characters (the tool-result cap, which was reused as the carry length). The output limit already bounds it. Other replies without a tool call are still cut to the cap. Measured on MiMo-V2.6-Flash-RL with a 16k limit: about 80 % of each cut reply was dropped, the next reply was a median 5.4k tokens against 1.2k overall, and samples restarted the plan from scratch.
 

@@ -7,6 +7,7 @@ strict user/assistant alternation required by the Claude API.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from copy import deepcopy
 
@@ -26,6 +27,8 @@ from alancode.messages.types import (
 
 logger = logging.getLogger(__name__)
 
+EMPTY_RESPONSE_ERROR = "empty_response"
+
 
 # ── Public API ──────────────────────────────────────────────────────────────
 
@@ -42,9 +45,11 @@ def normalize_messages_for_api(
         3. Convert attachment messages to UserMessages carrying the
            attachment content as text.
         4. Filter out progress messages.
-        5. Merge consecutive same-role messages (required for Bedrock
+        5. Drop the notice on a reply with no answer or tool call: it is for
+           the user and the caller, not the model.
+        6. Merge consecutive same-role messages (required for Bedrock
            compatibility and to satisfy API alternation constraints).
-        6. Return only UserMessage and AssistantMessage instances.
+        7. Return only UserMessage and AssistantMessage instances.
     """
     result: list[UserMessage | AssistantMessage] = []
 
@@ -211,7 +216,13 @@ def _convert_message(msg: Message) -> UserMessage | AssistantMessage | None:
     if isinstance(msg, AttachmentMessage):
         return _convert_attachment_message(msg)
 
-    # 5. Pass through user and assistant messages as-is
+    # 5. The empty-reply notice stays out of the model's view
+    if isinstance(msg, AssistantMessage) and msg.api_error == EMPTY_RESPONSE_ERROR:
+        return dataclasses.replace(
+            msg, content=[b for b in msg.content if type(b) is not TextBlock],
+        )
+
+    # 6. Pass through user and assistant messages as-is
     if isinstance(msg, (UserMessage, AssistantMessage)):
         return msg
 

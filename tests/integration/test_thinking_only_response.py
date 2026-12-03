@@ -150,3 +150,36 @@ async def test_inline_thinking_only_turn_surfaces_without_reasoning_leak(tmp_pat
     assert "Private inline reasoning" not in final.text
     assert any(isinstance(block, ThinkingBlock) for block in final.content)
     await agent.close()
+
+
+class RecordingThinkingOnlyBackend(ThinkingOnlyBackend):
+    def __init__(self):
+        super().__init__()
+        self.requests = []
+
+    async def stream(self, messages, system, tools, **kwargs):
+        self.requests.append(str(messages))
+        async for event in super().stream(messages, system, tools, **kwargs):
+            yield event
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("carry", [False, True])
+async def test_the_model_does_not_see_the_empty_reply_notice(tmp_path, carry):
+    """Shown to the model, the notice read as its own words, and a model
+    repeated it in later replies."""
+    backend = RecordingThinkingOnlyBackend()
+    agent = AlanCodeAgent(
+        backend=backend, cwd=str(tmp_path), empty_response_retries=0,
+    )
+    assert agent.update_session_setting("carry_reasoning_until_call", carry) is None
+
+    first = [event async for event in agent.query_events_async("answer me")]
+    async for _ in agent.query_events_async("try again"):
+        pass
+
+    assert _final_assistant(first).text == "Model returned reasoning but no visible answer or tool call."
+    assert "try again" in backend.requests[1]
+    assert "Model returned" not in backend.requests[1]
+    assert ("<think>Private reasoning without an answer</think>" in backend.requests[1]) == carry
+    await agent.close()
