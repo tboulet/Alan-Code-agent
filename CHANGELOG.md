@@ -1,5 +1,9 @@
 # Changelog
 
+- **2026-12-04 - Alan Code 1.5.1**
+  - LiteLLM 1.106 is no longer installed: the requirement is now `<1.106`. Measured with 1.106.0 and 1.106.12: every request that carries tools imports the optional `mcp` package, so without it no agent request could be sent. Calls without tools still worked, and 1.105.7 does not have the problem.
+  - When LiteLLM fails to import a Python module, the request now fails at once with a message naming the module. LiteLLM reports that failure as a connection error (500), so it was retried four times and then reported as a lost connection.
+
 - **2026-12-03 - Alan Code 1.5.0**
   - **Past reasoning is sent back by default** (`persist_thinking` now defaults to `true`). Each past assistant message carries its reasoning as `reasoning_content`, and the server's chat template decides which of it the model sees, as in the model's training. Qwen3.8 and MiMo-V2.6, whose templates show all past reasoning, used to see an empty `<think></think>` on every past turn. llama.cpp and vLLM pass the field to the template, and LiteLLM forwards it unchanged. The reasoning counts toward the context, so compaction comes sooner for a model that reasons at length. `persist_thinking: false` restores the old behavior.
   - Under `persist_thinking`, reasoning used to be written into the message text as `<think>...</think>`; a template that reads `reasoning_content` then showed an empty reasoning block followed by the inline one.

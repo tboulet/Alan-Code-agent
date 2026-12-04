@@ -25,4 +25,11 @@ def test_litellm_1_107_cannot_be_installed():
     imports a zlib/base64 decode-and-exec payload."""
     spec = _requirement("litellm").specifier
     assert not spec.contains("1.107.0")
-    assert spec.contains("1.106.2")
+
+
+def test_litellm_1_106_cannot_be_installed():
+    """litellm 1.106 imports the optional mcp package on every call with
+    tools, so without it no agent request can be sent."""
+    spec = _requirement("litellm").specifier
+    assert not spec.contains("1.106.0") and not spec.contains("1.106.12")
+    assert spec.contains("1.105.7")

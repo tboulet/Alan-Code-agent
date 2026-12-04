@@ -308,3 +308,38 @@ async def test_a_bad_request_without_reasoning_is_not_retried(monkeypatch):
 
     assert [e.status_code for e in events if isinstance(e, StreamError)] == [400]
     assert len(fake.calls) == 1
+
+
+class APIConnectionError(Exception):
+    status_code = 500
+
+
+def _missing_mcp_error():
+    """LiteLLM's wrapper, raised while handling the ImportError, as it does."""
+    try:
+        try:
+            raise ModuleNotFoundError("No module named 'mcp'", name="mcp")
+        except ModuleNotFoundError:
+            raise APIConnectionError(
+                "litellm.APIConnectionError: APIConnectionError: OpenAIException - No module named 'mcp'"
+            )
+    except APIConnectionError as wrapper:
+        return wrapper
+
+
+@pytest.mark.asyncio
+async def test_a_failed_import_inside_litellm_is_not_retried(monkeypatch):
+    """Measured with litellm 1.106.0 and 1.106.12: every call with tools
+    imports the optional mcp package, and LiteLLM reports the failure as
+    APIConnectionError 500, which was retried as a lost connection."""
+    from alancode.api.retry import stream_with_retry
+
+    error = _missing_mcp_error()
+    assert isinstance(error.__context__, ModuleNotFoundError)
+    fake = FakeLiteLLM(error=error)
+    monkeypatch.setattr("alancode.backends.litellm_backend._load_litellm", lambda: fake)
+    backend = LiteLLMBackend(model="openai/local", api_base="http://localhost:9876/v1")
+
+    with pytest.raises(RuntimeError, match="could not import the Python module 'mcp'"):
+        _ = [e async for e in stream_with_retry(backend, [{"role": "user", "content": "hi"}], [], [])]
+    assert len(fake.calls) == 1

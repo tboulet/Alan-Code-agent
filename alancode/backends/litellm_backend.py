@@ -135,6 +135,18 @@ def _exception_status_code(exc: Exception) -> int | None:
     status = getattr(response, "status_code", None)
     return status if isinstance(status, int) else None
 
+
+def _failed_import(exc: BaseException) -> str | None:
+    """The module whose import failed, when ``exc`` wraps an ImportError."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, ImportError):
+            return current.name or str(current)
+        current = current.__cause__ or current.__context__
+    return None
+
 # Known context windows for common models (litellm handles most, this is fallback)
 _KNOWN_CONTEXT_WINDOWS: dict[str, int] = {
     "claude-haiku-5": 1_000_000,
@@ -773,9 +785,19 @@ class LiteLLMBackend(LLMBackend):
             error_str = str(e)
             error_type = "api_error"
             status_code = _exception_status_code(e)
+            missing_module = _failed_import(e)
 
             # Classify common litellm exceptions
-            if "AuthenticationError" in type(e).__name__ or "401" in error_str:
+            if missing_module is not None:
+                # LiteLLM reports its own failed import as APIConnectionError
+                # 500; the text must not read as retryable.
+                error_str = (
+                    f"LiteLLM could not import the Python module {missing_module!r}, "
+                    "so it cannot send this request. Install that module, or "
+                    "reinstall alancode to get a LiteLLM version it supports."
+                )
+                status_code = None
+            elif "AuthenticationError" in type(e).__name__ or "401" in error_str:
                 error_type = "authentication_error"
             elif (
                 "RateLimitError" in type(e).__name__
