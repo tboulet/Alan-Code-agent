@@ -1,6 +1,7 @@
 """Test tool registry, orchestration, and permissions."""
 
 import asyncio
+import sys
 
 import pytest
 
@@ -363,3 +364,30 @@ class TestBashTool:
         )
         assert not result.is_error
         assert "done" in result.data
+
+    @pytest.mark.asyncio
+    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="RLIMIT_AS is applied on Linux only")
+    async def test_the_memory_limit_caps_every_command(self):
+        from alancode.tools.builtin.bash import BashTool
+
+        context = ToolUseContext(
+            cwd="/tmp", messages=[], settings={"bash_memory_limit_mb": 256},
+        )
+        result = await BashTool().call({"command": "ulimit -v"}, context)
+        assert result.data == str(256 * 1024)
+
+        allocate = f'{sys.executable} -c "x = bytearray(1024 * 1024 * 1024)"'
+        result = await BashTool().call({"command": allocate}, context)
+        assert result.is_error
+        assert "MemoryError" in result.data
+
+    @pytest.mark.asyncio
+    async def test_no_memory_limit_by_default(self):
+        from alancode.tools.builtin.bash import BashTool
+
+        allocate = f'{sys.executable} -c "x = bytearray(1024 * 1024 * 1024)" && echo ok'
+        result = await BashTool().call(
+            {"command": allocate}, ToolUseContext(cwd="/tmp", messages=[]),
+        )
+        assert not result.is_error
+        assert result.data == "ok"

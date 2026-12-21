@@ -1,5 +1,8 @@
 # Changelog
 
+- **2026-12-21 - Alan Code 1.5.2**
+  - New `bash_memory_limit_mb` setting (default `null`, no cap). On Linux it caps the address space (`RLIMIT_AS`) of each Bash command and of everything the command starts, so a command that needs more fails its allocation (a `MemoryError` in Python) instead of growing until the machine runs out of memory. Measured on benchmark nodes: an agent's unbounded search script grew to about 240 GB, and the out-of-memory killer then stopped the model server running on the same node, ending every run that used it. It counts reserved address space, not resident memory, so it should be set well above what commands really use. Elsewhere than Linux it is ignored with a warning in the log.
+
 - **2026-12-04 - Alan Code 1.5.1**
   - LiteLLM 1.106 is no longer installed: the requirement is now `<1.106`. Measured with 1.106.0 and 1.106.12: every request that carries tools imports the optional `mcp` package, so without it no agent request could be sent. Calls without tools still worked, and 1.105.7 does not have the problem.
   - When LiteLLM fails to import a Python module, the request now fails at once with a message naming the module. LiteLLM reports that failure as a connection error (500), so it was retried four times and then reported as a lost connection.

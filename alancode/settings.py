@@ -72,6 +72,7 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     # Tool execution
     "max_tool_concurrency": 10,  # Max parallel read-only tool executions
     "bash_timeout_ms": 120_000,  # Bash timeout when the model passes none
+    "bash_memory_limit_mb": None,  # Address-space cap of each Bash command (Linux); None = no cap
     "vision": False,  # The model can see images: ViewImage may return them
     "inserted_example_bash_use": False,  # Open a new session with a real "ls -la" call in the tool-call format
     "stop_at_first_call": True,  # End a generation once the one call its format runs is written
@@ -284,6 +285,7 @@ SETTING_VALIDATORS: dict[str, tuple] = {
     "no_verbalize_warning": _is_bool,
     "max_tool_concurrency": _is_pos_int,
     "bash_timeout_ms": _is_pos_int,
+    "bash_memory_limit_mb": _is_pos_int_or_none,
     "vision": _is_bool,
     "stop_at_first_call": _is_bool,
     "inserted_example_bash_use": _is_bool,

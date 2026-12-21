@@ -2,12 +2,16 @@
 
 import asyncio
 import contextlib
+import logging
 import os
 import signal
-from typing import Any
+import sys
+from typing import Any, Callable
 
 from alancode.settings import SETTINGS_DEFAULTS
 from alancode.tools.base import Tool, ToolResult, ToolUseContext
+
+logger = logging.getLogger(__name__)
 
 # A killed shell's children inherit its stdout pipe, so reaping can block on
 # them for as long as they live. Cleanup is bounded rather than trusted.
@@ -79,6 +83,9 @@ class BashTool(Tool):
         if not isinstance(timeout_ms, (int, float)) or timeout_ms <= 0:
             timeout_ms = default_ms
         timeout_s = timeout_ms / 1000.0
+        memory_cap = _address_space_cap(
+            (context.settings or {}).get("bash_memory_limit_mb"),
+        )
 
         try:
             process = await asyncio.create_subprocess_shell(
@@ -91,6 +98,7 @@ class BashTool(Tool):
                 cwd=context.cwd,
                 # Own process group, so a timeout can kill the whole tree.
                 start_new_session=True,
+                preexec_fn=memory_cap,
             )
         except Exception as exc:
             return ToolResult(data=f"Failed to start process: {exc}", is_error=True)
@@ -116,6 +124,27 @@ class BashTool(Tool):
         else:
             text = output + (f"\n\nExit code: {exit_code}" if output else f"Exit code: {exit_code}")
             return ToolResult(data=text, is_error=(exit_code != 0))
+
+
+def _address_space_cap(memory_mb: int | None) -> Callable[[], None] | None:
+    """The preexec_fn that applies ``bash_memory_limit_mb``, or None for no cap."""
+    if memory_mb is None:
+        return None
+    if not sys.platform.startswith("linux"):
+        # macOS refuses to lower RLIMIT_AS below what a process has already reserved.
+        logger.warning("bash_memory_limit_mb is ignored on %s", sys.platform)
+        return None
+    import resource
+
+    limit = memory_mb * 1024 * 1024
+    hard = resource.getrlimit(resource.RLIMIT_AS)[1]
+    if hard != resource.RLIM_INFINITY:
+        limit = min(limit, hard)
+
+    def apply() -> None:
+        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+    return apply
 
 
 async def _collect_output(process: asyncio.subprocess.Process) -> str:

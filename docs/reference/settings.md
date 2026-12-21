@@ -31,6 +31,7 @@ Every key in `.alan/settings.json` with its default, type, and effect. See [guid
 | `no_verbalize_warning` | bool | `false` | Error recovery |
 | `max_tool_concurrency` | int | `10` | Tool execution |
 | `bash_timeout_ms` | int | `120000` | Tool execution |
+| `bash_memory_limit_mb` | int \| `null` | `null` | Tool execution |
 | `vision` | bool | `false` | Tool execution |
 | `stop_at_first_call` | bool | `true` | Tool execution |
 | `inserted_example_bash_use` | bool | `false` | Tool execution |
@@ -179,6 +180,9 @@ Max parallel read-only tool executions. Write and exec tools always run serially
 
 ### `bash_timeout_ms`
 Timeout of a Bash command when the model does not pass its own `timeout`. The command's whole process group is killed when it expires. Default 120000 (2 minutes). A harness whose commands legitimately run longer (for example a framework call with its own time cap) should set it above that cap; a hanging command holds the turn for the full limit, so keep it no larger than needed.
+
+### `bash_memory_limit_mb`
+Caps the virtual address space of each Bash command and everything it starts (`RLIMIT_AS`), in MiB. A command that needs more fails its allocation (a `MemoryError` in Python) instead of growing until the machine runs out of memory. It counts reserved address space, not resident memory, so set it well above what commands really use: some runtimes (the JVM, Go, CUDA) reserve far more than they touch. Linux only; elsewhere it is ignored with a warning in the log. Default `null` (no cap).
 
 ### `vision`
 Set to `true` when the model can see images. It adds the [`ViewImage`](tools.md#viewimage) tool to the default tool set and lets it return images. Default `false`: a text-only server typically rejects a request that carries an image. An image is budgeted by its pixel count (about one token per 750 pixels, at most 1600; 1500 when its dimensions cannot be read), is cleared with its tool result by compaction, and is replaced by `[image]` in the text sent to the summarizer.

@@ -183,6 +183,7 @@ class TestValidation:
         assert validate_setting("base_url", None) is None
         assert validate_setting("tool_call_format", None) is None
         assert validate_setting("max_iterations_per_turn", None) is None
+        assert validate_setting("bash_memory_limit_mb", None) is None
         assert validate_setting("model", None) is not None
         assert validate_setting("permission_mode", None) is not None
 
@@ -199,6 +200,7 @@ class TestValidation:
             "max_tool_concurrency",
             "memory_reminder_threshold",
             "max_scratchpad_sessions",
+            "bash_memory_limit_mb",
         ):
             assert validate_setting(key, True) is not None
 
