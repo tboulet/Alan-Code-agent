@@ -33,3 +33,10 @@ def test_litellm_1_106_cannot_be_installed():
     spec = _requirement("litellm").specifier
     assert not spec.contains("1.106.0") and not spec.contains("1.106.12")
     assert spec.contains("1.105.7")
+
+
+def test_fastapi_that_fails_with_current_opentelemetry_cannot_be_installed():
+    """fastapi 0.165.1 answers 500 to every request with opentelemetry-api 1.46."""
+    spec = _requirement("fastapi").specifier
+    assert not spec.contains("0.165.1")
+    assert spec.contains("0.165.2")

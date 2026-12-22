@@ -1,5 +1,8 @@
 # Changelog
 
+- **2026-12-22 - Alan Code 1.5.3**
+  - The browser GUI no longer installs with a FastAPI version that cannot serve it: the requirement is now `fastapi>=0.165.2` (it was `>=0.110`). Measured with FastAPI 0.165.1 and opentelemetry-api 1.46.0: every page and the WebSocket answered 500, so `--gui` opened on an error. FastAPI 0.165.2 works with the same opentelemetry-api. A test now starts the GUI server and sends it requests.
+
 - **2026-12-21 - Alan Code 1.5.2**
   - New `bash_memory_limit_mb` setting (default `null`, no cap). On Linux it caps the address space (`RLIMIT_AS`) of each Bash command and of everything the command starts, so a command that needs more fails its allocation (a `MemoryError` in Python) instead of growing until the machine runs out of memory. Measured on benchmark nodes: an agent's unbounded search script grew to about 240 GB, and the out-of-memory killer then stopped the model server running on the same node, ending every run that used it. It counts reserved address space, not resident memory, so it should be set well above what commands really use. Elsewhere than Linux it is ignored with a warning in the log.
 

@@ -177,6 +177,36 @@ class TestSessionUIABC:
 
 
 # ---------------------------------------------------------------------------
+# Server tests
+# ---------------------------------------------------------------------------
+
+
+class TestServer:
+
+    @pytest.mark.asyncio
+    async def test_the_running_server_answers_requests(self, tmp_path):
+        import httpx
+        import websockets
+
+        from alancode.gui.gui_ui import GUIUI
+
+        ui = GUIUI(agent=None, cwd=str(tmp_path), gui_label="probe")
+        url = await ui.start()
+        try:
+            async with httpx.AsyncClient() as client:
+                page = await client.get(url)
+                session = await client.get(httpx.URL(url).join("/api/session"))
+            ws_url = httpx.URL(url).copy_with(scheme="ws", path="/ws")
+            async with websockets.connect(str(ws_url)):
+                pass
+        finally:
+            await ui.stop()
+        assert page.status_code == 200
+        assert "<html" in page.text
+        assert session.json()["project"] == "probe"
+
+
+# ---------------------------------------------------------------------------
 # Session name tests
 # ---------------------------------------------------------------------------
 
