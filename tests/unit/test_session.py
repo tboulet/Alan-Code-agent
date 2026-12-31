@@ -171,6 +171,32 @@ class TestGetLastSessionId:
             assert result is None
 
 
+    @pytest.mark.parametrize("header", [
+        b"\xff\n",
+        b"null\n",
+        b'{"_metadata": []}\n',
+        b'{"_metadata": {"cwd": null}}\n',
+    ])
+    def test_unreadable_newer_transcript_does_not_hide_valid_session(
+        self, tmp_path, caplog, header
+    ):
+        cwd = str(tmp_path)
+        valid = generate_session_id()
+        self._create_session_with_transcript(cwd, valid)
+        valid_path = get_session_dir(cwd, valid) / "transcript.jsonl"
+        invalid = generate_session_id()
+        invalid_dir = get_session_dir(cwd, invalid)
+        invalid_dir.mkdir()
+        invalid_path = invalid_dir / "transcript.jsonl"
+        invalid_path.write_bytes(header)
+        now = time.time()
+        os.utime(valid_path, (now - 10, now - 10))
+        os.utime(invalid_path, (now, now))
+
+        assert get_last_session_id(cwd) == valid
+        assert f"Skipping session {invalid}" in caplog.text
+
+
 # ---------------------------------------------------------------------------
 # save/load session settings roundtrip
 # ---------------------------------------------------------------------------

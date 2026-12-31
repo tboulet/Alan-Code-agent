@@ -85,13 +85,17 @@ def get_last_session_id(cwd: str) -> str | None:
             if not first_line:
                 continue
             d = json.loads(first_line)
+            if not isinstance(d, dict):
+                raise ValueError("transcript header must be an object")
             meta = d.get("_metadata")
             if meta is None:
                 continue
-            session_cwd = os.path.normpath(meta.get("cwd", ""))
+            if not isinstance(meta, dict) or not isinstance(meta.get("cwd"), str):
+                raise ValueError("transcript metadata must contain a string cwd")
+            session_cwd = os.path.normpath(meta["cwd"])
             if session_cwd == norm_cwd:
                 return session_id
-        except (json.JSONDecodeError, OSError, KeyError) as exc:
+        except (ValueError, OSError) as exc:
             # A corrupt transcript file would silently hide that session
             # from the listing and the user would see "no sessions" when
             # they know they have some. Log so they can find it.
